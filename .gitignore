@@ -1,0 +1,36 @@
+# UE-generated output. Do not ignore Source, Content, Config, Build or .uproject.
+/Binaries/
+/Intermediate/
+/Saved/
+/DerivedDataCache/
+/Packaged/
+/Artifacts/
+/Plugins/**/Intermediate/
+/Plugins/**/Saved/
+/Plugins/**/DerivedDataCache/
+# Plugin Binaries intentionally not ignored: binary-only plugins may need them.
+
+# Machine-specific IDE/workspace files. UE regenerates VS Code workspace locally.
+/.vs/
+/.idea/
+/.vscode/*
+!/.vscode/extensions.json
+*.sln
+*.slnx
+*.suo
+*.VC.db
+*.VC.opendb
+*.code-workspace
+compile_commands.json
+
+# Local files, credentials, backups
+*.log
+*.tmp
+*.user
+*.pfx
+*.p12
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
