@@ -1,0 +1,92 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Warehouse Duel · Editor",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}\\Scripts\\Build-Warehouse.ps1",
+        "-Target",
+        "Editor"
+      ],
+      "group": "build",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Warehouse Duel · Development",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}\\Scripts\\Build-Warehouse.ps1",
+        "-Target",
+        "Development",
+        "-OutputRoot",
+        "${env:USERPROFILE}\\Documents\\ProjectFPS-Builds"
+      ],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Warehouse Duel · Shipping",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}\\Scripts\\Build-Warehouse.ps1",
+        "-Target",
+        "Shipping",
+        "-NoPCH",
+        "-OutputRoot",
+        "${env:USERPROFILE}\\Documents\\ProjectFPS-Builds"
+      ],
+      "group": "build",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Warehouse Duel · Test shop and saves",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-File", "${workspaceFolder}\\Scripts\\Test-Dock.ps1", "-GameDir", "${input:windowsDir}"],
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Warehouse Duel · Benchmark 1080p Medium",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-File", "${workspaceFolder}\\Scripts\\Test-Dock.ps1", "-GameDir", "${input:windowsDir}", "-Benchmark"],
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Warehouse Duel · Test multiplayer",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-File",
+        "${workspaceFolder}\\Scripts\\Test-Multiplayer.ps1",
+        "-GameDir",
+        "${input:windowsDir}"
+      ],
+      "group": "test",
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "windowsDir",
+      "type": "promptString",
+      "description": "Full path to the Windows directory from the Development build"
+    }
+  ]
+}

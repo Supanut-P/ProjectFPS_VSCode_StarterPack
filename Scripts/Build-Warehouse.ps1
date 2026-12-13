@@ -1,0 +1,79 @@
+[CmdletBinding()]
+param(
+    [ValidateSet('Check','Editor','Development','Shipping')]
+    [string]$Target = 'Check',
+    [switch]$NoPCH,
+    [string]$Engine = 'C:\Program Files\Epic Games\UE_5.9\Engine',
+    [string]$OutputRoot
+)
+
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+if (!$PSBoundParameters.ContainsKey('OutputRoot')) { $OutputRoot = Join-Path $root 'Packaged' }
+$project = Join-Path $root 'MyProject.uproject'
+$version = Get-Content (Join-Path $Engine 'Build\Build.version') -Raw | ConvertFrom-Json
+if ($version.MajorVersion -ne 5 -or $version.MinorVersion -ne 9) { throw 'Expected Unreal Engine 5.9' }
+$build = Join-Path $Engine 'Build\BatchFiles\Build.bat'
+$uat = Join-Path $Engine 'Build\BatchFiles\RunUAT.bat'
+$editor = Join-Path $Engine 'Binaries\Win64\UnrealEditor-Cmd.exe'
+foreach ($file in @($build,$uat,$editor,(Join-Path $Engine 'Content\Slate\Fonts\NotoSansThai-Regular.ttf'))) {
+    if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $file" }
+}
+$ini = Get-Content (Join-Path $root 'Config\DefaultEngine.ini') -Raw
+$package = Get-Content (Join-Path $root 'Config\DefaultGame.ini') -Raw
+if (!$ini.Contains('GameDefaultMap=/Game/Maps/DuelMenu') -or !$ini.Contains('GlobalDefaultGameMode=/Script/MyProject.D2GameMode') -or !$ini.Contains('GameInstanceClass=/Script/MyProject.D2GameInstance')) { throw 'Incorrect game startup configuration' }
+$required = @('Maps\DuelMenu.umap','Maps\Warehouse01.umap','Characters\Mannequins\Meshes\SKM_Manny_Simple.uasset','Characters\Mannequins\Anims\Unarmed\ABP_Unarmed.uasset','Input\IMC_Default.uasset')
+foreach ($map in @('DuelMenu','Warehouse01')) {
+    if (!$package.Contains("/Game/Maps/$map")) { throw "Map missing from cook list: $map" }
+}
+foreach ($key in @('Crouch','Fire','Jump','Look','Move','Reload','Sprint')) { $required += "Input\IA_$key.uasset" }
+foreach ($asset in @('Confirm','Step','Round','Vent','Pulse','M_Hazard02')) { $required += "Dock\$asset.uasset" }
+$required += 'Armory\DA_Dock.uasset','Armory\M_Forged.uasset','Armory\SM_Gloves.uasset'
+foreach ($family in 'V','W','T','P','S','N') {
+    foreach ($variant in 1..4) { $required += "Armory\SM_${family}0$variant.uasset" }
+}
+foreach ($entry in $required) {
+    if (!(Test-Path -LiteralPath (Join-Path $root "Content\$entry") -PathType Leaf)) { throw "Missing $entry" }
+}
+$files = Get-ChildItem (Join-Path $root 'Content') -Recurse -File | Where-Object Extension -In '.umap','.uasset'
+foreach ($file in $files) {
+    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($file.FullName))
+    try {
+        if ($reader.ReadUInt32() -ne 2653586369) { throw "Invalid Unreal package or LFS pointer: $($file.FullName)" }
+    } finally { $reader.Dispose() }
+}
+Write-Host "Content preflight OK ($($files.Count) Unreal packages)."
+if ($Target -eq 'Check') { return }
+
+& $build MyProjectEditor Win64 Development "-Project=$project" -WaitMutex -NoHotReloadFromIDE -MaxParallelActions=4
+if ($LASTEXITCODE -ne 0) { throw "Editor build failed ($LASTEXITCODE). See the first compiler error or UnrealBuildTool log above." }
+$report = Join-Path $root ('Saved\DuelTests\' + [guid]::NewGuid().ToString('N'))
+& $editor $project -unattended -nop4 -nosound -nullrhi -NoSplash -stdout '-ExecCmds=Automation RunTests WarehouseDuel' '-TestExit=Automation Test Queue Empty' "-ReportExportPath=$report"
+if ($LASTEXITCODE -ne 0) { throw "Automation failed ($LASTEXITCODE)" }
+$results = Get-Content (Join-Path $report 'index.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+if (!$results.succeeded -or $results.failed -or $results.notRun) { throw "Check automation report $report" }
+if ($Target -eq 'Editor') { return }
+
+$dest = Join-Path ([IO.Path]::GetFullPath($OutputRoot)) "$Target-$(Get-Date -Format yyyyMMdd-HHmmss)"
+if (Test-Path -LiteralPath $dest) { throw "Output already exists: $dest" }
+$extra = @()
+if ($NoPCH) { $extra += '-ubtargs=-NoPCH' }
+& $uat BuildCookRun "-project=$project" -noP4 -unattended -platform=Win64 "-clientconfig=$Target" -build -cook '-map=DuelMenu+Warehouse01' -stage -pak -iostore -prereqs -package -archive "-archivedirectory=$dest" -nodebuginfo @extra
+if ($LASTEXITCODE -ne 0) { throw "BuildCookRun failed ($LASTEXITCODE)" }
+$game = Join-Path $dest 'Windows'
+if (!(Test-Path -LiteralPath (Join-Path $game 'MyProject.exe'))) { throw 'Missing packaged executable' }
+if (!(Get-ChildItem (Join-Path $game 'MyProject\Content\Paks') -Filter '*.utoc' -File)) { throw 'Cooked content missing' }
+foreach ($doc in 'README_TH.md','HOW_TO_PLAY_TH.md','MULTIPLAYER_SETUP_TH.md','CHANGELOG.md','ASSET_REGISTER.csv') {
+    Copy-Item -LiteralPath (Join-Path $root "Docs\$doc") -Destination $game
+}
+foreach ($notice in 'Noto_License.txt','ROBOTO_License.txt') {
+    Copy-Item -LiteralPath (Join-Path $Engine "Source\ThirdParty\Licenses\$notice") -Destination $game
+}
+$zip = Join-Path $dest 'ProjectFPS-v1.1.0-Windows.zip'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::CreateFromDirectory($game,$zip)
+$archive = [IO.Compression.ZipFile]::OpenRead($zip)
+try {
+    if (!$archive.GetEntry('MyProject.exe') -or !$archive.GetEntry('README_TH.md')) { throw 'Invalid distribution archive' }
+} finally { $archive.Dispose() }
+Get-FileHash -LiteralPath $zip -Algorithm SHA256

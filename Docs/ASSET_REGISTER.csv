@@ -1,1 +1,10 @@
 asset_name,source_url,creator,license,acquisition_date,project_path,sharing_allowed,notes
+Manny Simple and Unarmed,UE_5.9/Templates/TemplateResources/High/Characters,Epic Games,Unreal Engine Examples,2026-12-13,Content/Characters,Project use under UE terms,46 files including transitive dependencies
+Warehouse scenes,Local original work,ProjectFPS,Project original,2026-12-13,Content/Maps,Project,Warehouse01 and DuelMenu use Unreal basic shapes
+Warehouse finishes,Local original work,ProjectFPS,Project original,2026-12-13,Content/Dock,Project,Procedural materials made with Unreal Material Editor
+Warehouse sounds,Local original work,ProjectFPS,Project original,2026-12-13,Content/Dock,Project,Synthesized Vent Step Round Pulse and Confirm
+Noto Sans Thai,UE_5.9/Engine/Content/Slate/Fonts,Google,SIL OFL 1.1,2026-12-13,Engine/Content/Slate/Fonts,As bundled by UE,Include Noto_License.txt
+Roboto,UE_5.9/Engine/Content/Slate/Fonts,Google,ROBOTO_License.txt in engine,2026-12-13,Engine/Content/Slate/Fonts,As bundled by UE,Include ROBOTO_License.txt
+Blaster Kit 2.1,https://kenney.nl/assets/blaster-kit,Kenney,CC0-1.0,2026-12-13,Content/Armory,Yes,Models a-r adapted with new materials and details. Source License.txt checked. SHA256 91e3093e95427d59625e7e2ce2d0399b861600160fd0b4ada7714796b67cea8c
+Warehouse Duel originals,Local original work,ProjectFPS,Project original,2026-12-13,Content/Armory,Project,SM_V04 SM_W04 SM_T04 SM_P04 SM_S04 SM_N04 gloves forged finish catalog and skins. Generated via Scripts/Import-Dock.py
+Manny animation clips,UE_5.9/Templates/TemplateResources/High/Characters,Epic Games,Unreal Engine Examples,2026-12-13,Content/Characters/Mannequins/Anims/Rifle,Project use under UE terms,Idle and forward jog

@@ -10,6 +10,7 @@ class USkeletalMeshComponent;
 class UCameraComponent;
 class UInputMappingContext;
 class UInputAction;
+struct FD2Item;
 
 UCLASS(config = Game)
 class AD2Character : public ACharacter
@@ -27,6 +28,11 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void PawnClientRestart() override;
+	virtual void OnRep_PlayerState() override;
+	virtual void PossessedBy(AController* NewController) override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 public:
 	virtual void SetupPlayerInputComponent(UInputComponent* InputComponent) override;
@@ -76,11 +82,24 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "D2|Weapon")
 	int32 MaxAmmo = 30;
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "D2|Weapon")
+	UPROPERTY(Replicated, VisibleAnywhere, BlueprintReadOnly, Category = "D2|Weapon")
 	int32 CurrentAmmo = 30;
+
+	UPROPERTY(Replicated, BlueprintReadOnly) int32 Health = 100;
+	UPROPERTY() TObjectPtr<UStaticMesh> PracticeMesh;
+	UPROPERTY() TObjectPtr<UMaterialInterface> PracticeMaterial;
+	UFUNCTION(Client, Unreliable) void ClientConfirm();
+	void Freeze();
+	void ApplyKit();
+	const FD2Item* ActiveItem() const;
+	bool Secondary() const { return bSecondary; }
+	void ChoosePrimary();
+	void ChooseSecondary();
+	double ConfirmUntil = 0;
 
 protected:
 	void Move(const FInputActionValue& Value);
+	void StartJump();
 	void Look(const FInputActionValue& Value);
 	void StartSprint();
 	void StopSprint();
@@ -92,6 +111,29 @@ protected:
 	void StopFire();
 	void FireShot();
 	void Reload();
+	UFUNCTION(Server, Reliable) void ServerSlot(bool bUseSecond);
+	UFUNCTION() void OnRep_Slot();
+	UPROPERTY(ReplicatedUsing=OnRep_Slot) bool bSecondary = false;
+	UPROPERTY() TObjectPtr<class UStaticMeshComponent> ViewModel;
+	UPROPERTY() TObjectPtr<class UStaticMeshComponent> Gloves;
+	UPROPERTY() TObjectPtr<class UStaticMeshComponent> ThirdModel;
+	UPROPERTY() TObjectPtr<class UAnimSequence> IdlePose;
+	UPROPERTY() TObjectPtr<class UAnimSequence> JogPose;
+	int32 Reserves[2] = {0,0};
+	double SwitchAt = -1;
+	double PulseAt = -1;
+	double RefillAt = -1;
+	bool bJogging = false;
+	bool CanAct() const;
+	UFUNCTION(Server, Reliable) void ServerSprint(bool bEnabled);
+	UFUNCTION(Server, Unreliable) void ServerTag();
+	UFUNCTION(Server, Reliable) void ServerRefill();
+	UFUNCTION(NetMulticast, Unreliable) void MulticastPulse();
+	UPROPERTY() TObjectPtr<class USoundBase> PulseSound;
+	UPROPERTY() TObjectPtr<class USoundBase> ConfirmSound;
+	UPROPERTY() TObjectPtr<class USoundBase> StepSound;
+	double NextPulse = 0;
+	double NextStep = 0;
 
 public:
 	USkeletalMeshComponent* GetFirstPersonMesh() const { return FirstPersonMesh; }
