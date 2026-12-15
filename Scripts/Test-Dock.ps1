@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$GameDir,
-    [switch]$Benchmark
+    [switch]$Benchmark,
+    [string]$PreviousTestSave
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -39,6 +40,14 @@ foreach ($width in 1280,1920) {
     }
 }
 Invoke-DockCheck 'Reload' 'Restore' $profile 1920 'DOCK_RESTORED gp=100 equipped=V02 backup=0'
+if ($PreviousTestSave) {
+    # Only use a copy of an earlier DockInspect fixture (100 GP, V02 equipped).
+    $legacy = Join-Path $run 'PreviousVersion'
+    $saveFolder = Join-Path $legacy 'Saved\SaveGames'
+    New-Item -ItemType Directory -Path $saveFolder | Out-Null
+    Copy-Item -LiteralPath $PreviousTestSave -Destination (Join-Path $saveFolder 'DockProfile.sav')
+    Invoke-DockCheck 'OldSave' 'Restore' $legacy 1280 'DOCK_RESTORED gp=100 equipped=V02 backup=0'
+}
 # Inject damage into a new fixture only. Keep both original test saves intact.
 $recovery = Join-Path $run 'Recovery'
 $dir = Join-Path $recovery 'Saved\SaveGames'

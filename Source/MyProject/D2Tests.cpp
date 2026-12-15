@@ -2,6 +2,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "Engine/StaticMesh.h"
+#include "UObject/Package.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDuelAddressTest, "WarehouseDuel.Network.HostAddress",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -74,7 +76,9 @@ bool FDockAssetsTest::RunTest(const FString& Parameters)
     int32 Counts[6] = {};
     for (const auto& Row : Catalog->Items)
     {
-        TestNotNull(TEXT("model"),Row.Model.Get());
+        if (!TestNotNull(TEXT("model"),Row.Model.Get())) return false;
+        TestEqual(TEXT("SHIFT catalog model"), Row.Model->GetOutermost()->GetName(),
+            FString(TEXT("/Game/Shift/SM_")) + Row.Code.ToString());
         Meshes.Add(Row.Model.Get());
         Codes.Add(Row.Code);
         if (!FMath::IsWithinInclusive(Row.Family,0,5)) return false;
@@ -108,6 +112,33 @@ bool FDockAssetsTest::RunTest(const FString& Parameters)
 #include "GameFramework/GameUserSettings.h"
 #include "HAL/IConsoleManager.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "EngineUtils.h"
+
+static bool VerifyShiftArena(UWorld* World, bool bWaiting)
+{
+    int32 Targets = 0;
+    int32 Crates = 0;
+    for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
+    {
+        TInlineComponentArray<UStaticMeshComponent*> Parts(*It);
+        for (const auto* Part : Parts)
+        {
+            const UStaticMesh* Mesh = Part->GetStaticMesh();
+            if (!Mesh) continue;
+            if (Mesh->GetFName() == TEXT("SM_Crate") && Part->IsVisible()) ++Crates;
+            if (Mesh->GetFName() != TEXT("SM_Beacon")) continue;
+            if (It->IsHidden() == bWaiting || It->GetActorEnableCollision() != bWaiting
+                || Part->GetCollisionEnabled() != ECollisionEnabled::NoCollision) return false;
+            ++Targets;
+        }
+    }
+    UE_LOG(LogTemp, Display, TEXT("SHIFT waiting=%d beacons=%d crates=%d"), bWaiting, Targets, Crates);
+    return Targets == 4 && Crates == 14;
+}
 
 // Only the Development test processes opt in. No extra RPCs or network inputs.
 void AD2PlayerController::TickLoopbackTest()
@@ -173,11 +204,13 @@ void AD2PlayerController::TickLoopbackTest()
         static bool bListening = false;
         if (!bListening && GetNetMode() == NM_ListenServer && GetPawn())
         {
+            if (!VerifyShiftArena(GetWorld(),true)) { FPlatformMisc::RequestExit(false); return; }
             bListening = true;
             UE_LOG(LogTemp, Display, TEXT("DUEL_TEST Host listening"));
         }
         if (Rounds == 3 && State->PlayerArray.Num() == 1 && Self->Points == 0 && GetPawn())
         {
+            if (!VerifyShiftArena(GetWorld(),true)) { FPlatformMisc::RequestExit(false); return; }
             UE_LOG(LogTemp, Display, TEXT("DUEL_TEST Host back to practice"));
             FPlatformMisc::RequestExit(false);
         }
@@ -225,6 +258,7 @@ void AD2PlayerController::TickLoopbackTest()
         {
             if (Rounds == 0) FirstGuest = Guest ? Mine : Peer;
             SeenRound = Rounds;
+            if (Host && !VerifyShiftArena(GetWorld(),false)) { FPlatformMisc::RequestExit(false); return; }
             UE_LOG(LogTemp, Display, TEXT("DUEL_TEST %s playing round=%d players=2 time=%d"), PeerLabel, Rounds+1, State->SecondsLeft());
             if (Rounds == 0) FScreenshotRequest::RequestScreenshot(FString(PeerLabel) + TEXT("Duel.png"), true, false);
         }
@@ -255,17 +289,26 @@ void AD2PlayerController::TickLoopbackTest()
             const auto* Current = Mine->ActiveItem();
             auto HasModel = [](AD2Character* Actor,const FD2Item* Item,bool bOwn)
             {
+                const auto* Body = Actor->GetMesh();
+                if (!Body->bOwnerNoSee || !Body->GetSkeletalMeshAsset()
+                    || Body->GetSkeletalMeshAsset()->GetFName() != FName(TEXT("SKM_Dock07"))) return false;
                 TInlineComponentArray<UStaticMeshComponent*> Parts(Actor);
+                bool Equipped = false, Gloves = false;
                 for (const auto* Part : Parts)
-                    if (Part->GetStaticMesh()==Item->Model && Part->bOnlyOwnerSee==bOwn && Part->bOwnerNoSee!=bOwn) return true;
-                return false;
+                {
+                    const auto Mesh = Part->GetStaticMesh();
+                    if (Mesh==Item->Model && Part->bOnlyOwnerSee==bOwn && Part->bOwnerNoSee!=bOwn) Equipped = true;
+                    if (Mesh && Mesh->GetFName()==FName(TEXT("SM_Dock07Gloves")) && Part->bOnlyOwnerSee
+                        && !Part->bOwnerNoSee && Part->GetMaterial(0)==Mesh->GetMaterial(0)) Gloves = true;
+                }
+                return Equipped && Gloves;
             };
             if (Current && Current == Peer->ActiveItem() && !Verified.Contains(Current->Code)
                 && HasModel(Mine,Current,true) && HasModel(Peer,Current,false))
             {
                 Verified.Add(Current->Code);
                 if (Verified.Num()==24)
-                    UE_LOG(LogTemp,Display,TEXT("DUEL_TEST %s verified 24 models first and third person"),PeerLabel);
+                    UE_LOG(LogTemp,Display,TEXT("DUEL_TEST %s verified 24 models first and third person with DOCK07 body and gloves"),PeerLabel);
                 if (Verified.Num()==3 || Verified.Num()==21)
                     FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("%sKit%d.png"),PeerLabel,Verified.Num()),true,false);
             }

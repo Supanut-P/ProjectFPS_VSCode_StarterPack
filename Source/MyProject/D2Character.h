@@ -87,6 +87,7 @@ public:
 
 	UPROPERTY(Replicated, BlueprintReadOnly) int32 Health = 100;
 	UPROPERTY() TObjectPtr<UStaticMesh> PracticeMesh;
+	UPROPERTY() TObjectPtr<UStaticMesh> PracticeBeacon;
 	UPROPERTY() TObjectPtr<UMaterialInterface> PracticeMaterial;
 	UFUNCTION(Client, Unreliable) void ClientConfirm();
 	void Freeze();

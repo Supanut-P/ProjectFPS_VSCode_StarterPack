@@ -91,7 +91,7 @@ TSharedRef<SWidget> AD2PlayerController::BuildLobby()
 	Add(Label(TEXT("01    /    INDUSTRIAL DISTRICT"),12,Amber,true));
 	Add(Label(TEXT("WAREHOUSE"),33,FLinearColor::White,true),0);
 	Add(Label(TEXT("DUEL"),33,Amber,true),0);
-	Add(Label(TEXT("1 V 1    /    05:00    /    V 1.1.0"),12,Mist,true),9);
+	Add(Label(TEXT("1 V 1    /    05:00    /    V 1.3.0"),12,Mist,true),9);
 	Add(Action(TEXT("สร้างห้อง      /    HOST"),[GI](){GI->Host(false);},true));
 	Add(Action(TEXT("เข้าร่วมห้อง   /    JOIN"),[this,GI](){GI->Message.Reset(); Show(EScreen::Join);}));
 	Add(Action(TEXT("สนามฝึกซ้อม"),[GI](){GI->Host(true);}));

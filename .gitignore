@@ -5,6 +5,8 @@
 /DerivedDataCache/
 /Packaged/
 /Artifacts/
+/.codex/config.toml
+/ArtSource/**/*.blend[0-9]*
 /Plugins/**/Intermediate/
 /Plugins/**/Saved/
 /Plugins/**/DerivedDataCache/

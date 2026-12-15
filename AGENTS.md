@@ -28,6 +28,7 @@ Combine skills when the change crosses boundaries. Ordinary docs edits need no g
 | Listen server, replication, match lifecycle, two-process tests | `projectfps-multiplayer` |
 | Thai Slate UI, HUD, settings, screen focus | `projectfps-ui` |
 | Maps, assets, Git LFS, preview and cook references | `projectfps-content` |
+| Blender Lab MCP, creating and refining 3D assets | `projectfps-blender` |
 | Build, automation, logs, Development and Shipping ZIP | `projectfps-build` |
 | FPS, hitches, CPU/GPU profiling and comparisons | `projectfps-performance` |
 

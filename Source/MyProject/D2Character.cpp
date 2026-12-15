@@ -49,6 +49,8 @@ AD2Character::AD2Character()
 	ViewModel->SetupAttachment(FirstPersonCameraComponent);
 	Gloves = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Gloves"));
 	Gloves->SetupAttachment(ViewModel);
+	Gloves->SetStaticMesh(ConstructorHelpers::FObjectFinder<UStaticMesh>(
+		TEXT("/Game/Characters/Dock07/SM_Dock07Gloves")).Object);
 	ThirdModel = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WorldModel"));
 	ThirdModel->SetupAttachment(GetCapsuleComponent());
 	ThirdModel->SetRelativeLocation(FVector(43,12,47));
@@ -67,7 +69,7 @@ AD2Character::AD2Character()
 	bReplicates = true;
 	PrimaryActorTick.bCanEverTick = true;
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
-	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Body(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple"));
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Body(TEXT("/Game/Characters/Dock07/SKM_Dock07"));
 	static ConstructorHelpers::FClassFinder<UAnimInstance> Anim(TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed"));
 	GetMesh()->SetSkeletalMesh(Body.Object);
 	GetMesh()->SetAnimInstanceClass(Anim.Class);
@@ -85,6 +87,7 @@ AD2Character::AD2Character()
 	FireAction = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Fire")).Object;
 	ReloadAction = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Reload")).Object;
 	PracticeMesh = ConstructorHelpers::FObjectFinder<UStaticMesh>(TEXT("/Engine/BasicShapes/Sphere")).Object;
+	PracticeBeacon = ConstructorHelpers::FObjectFinder<UStaticMesh>(TEXT("/Game/Shift/SM_Beacon")).Object;
 	PracticeMaterial = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Dock/M_Hazard02")).Object;
 	PulseSound = ConstructorHelpers::FObjectFinder<USoundBase>(TEXT("/Game/Dock/Pulse")).Object;
 	ConfirmSound = ConstructorHelpers::FObjectFinder<USoundBase>(TEXT("/Game/Dock/Confirm")).Object;
@@ -130,7 +133,6 @@ void AD2Character::ApplyKit()
 		Reserves[1] = Catalog->Find(Kit.Secondary)->Capacity;
 		CurrentAmmo = Item->Capacity;
 	}
-	Gloves->SetStaticMesh(Catalog->Gloves);
 	OnRep_Slot();
 }
 
@@ -148,7 +150,6 @@ void AD2Character::OnRep_Slot()
 	Finish->SetVectorParameterValue(TEXT("Finish"),Dock::Color(GetPlayerState<AD2PlayerState>()->Kit.Finish));
 	ViewModel->SetMaterial(0,Finish);
 	ThirdModel->SetMaterial(0,Finish);
-	Gloves->SetMaterial(0,Finish);
 	ForceNetUpdate();
 }
 

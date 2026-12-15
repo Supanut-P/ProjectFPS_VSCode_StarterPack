@@ -32,7 +32,7 @@ while (!$server.HasExited -or !$guest.HasExited) {
 if ($server.ExitCode -ne 0 -or $guest.ExitCode -ne 0) { throw "Unexpected process exits $($server.ExitCode) and $($guest.ExitCode)" }
 foreach ($role in 'Host','Guest') {
     $lines = Get-Content -LiteralPath "$run\$role.log" -Raw
-    $expected = @('both slots replicated','verified 24 models first and third person','rewards verified','score replicated','respawn confirmed','finished round=3 self=0 other=0')
+    $expected = @('both slots replicated','verified 24 models first and third person with DOCK07 body and gloves','rewards verified','score replicated','respawn confirmed','finished round=3 self=0 other=0')
     if ($role -eq 'Host') { $expected += 'finished round=1 self=10 other=0','finished round=2 self=0 other=10','back to practice' }
     else { $expected += 'finished round=1 self=0 other=10','finished round=2 self=10 other=0','returned to menu' }
     foreach ($i in 1..3) { $expected += "playing round=$i players=2" }

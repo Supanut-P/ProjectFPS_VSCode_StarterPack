@@ -140,7 +140,21 @@ void AD2GameMode::StartPlay()
         auto* Mesh = Target->GetStaticMeshComponent();
         Mesh->SetMobility(EComponentMobility::Movable);
         Mesh->SetStaticMesh(GetDefault<AD2Character>()->PracticeMesh);
-        Mesh->SetMaterial(0, GetDefault<AD2Character>()->PracticeMaterial);
+        // Keep the original ellipsoid for queries. Only the beacon is rendered.
+        if (UStaticMesh* Beacon = GetDefault<AD2Character>()->PracticeBeacon.Get())
+        {
+            Mesh->SetVisibility(false);
+            auto* Art = NewObject<UStaticMeshComponent>(Target);
+            Art->SetMobility(EComponentMobility::Movable);
+            Art->SetStaticMesh(Beacon);
+            Art->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Art->SetupAttachment(Mesh);
+            Art->RegisterComponent();
+        }
+        else
+        {
+            Mesh->SetMaterial(0, GetDefault<AD2Character>()->PracticeMaterial);
+        }
         Target->SetActorScale3D(FVector(.35, .76, .76));
         // Practice is local to the host while there is no second player.
         PracticeTargets.Add(Target);

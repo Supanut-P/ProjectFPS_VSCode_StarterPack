@@ -34,7 +34,7 @@ AD2Showroom::AD2Showroom()
 		Part->SetVisibleInSceneCaptureOnly(true);
 	}
 	Body->SetSkeletalMesh(ConstructorHelpers::FObjectFinder<USkeletalMesh>(
-		TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple")).Object);
+		TEXT("/Game/Characters/Dock07/SKM_Dock07")).Object);
 	Pose = ConstructorHelpers::FObjectFinder<UAnimSequence>(
 		TEXT("/Game/Characters/Mannequins/Anims/Rifle/MF_Rifle_Idle_ADS")).Object;
 	auto Light = [this](const TCHAR* Name, FVector Pos, FLinearColor Color, float Gain)
