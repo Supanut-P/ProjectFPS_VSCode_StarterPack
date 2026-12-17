@@ -35,10 +35,17 @@ foreach ($role in 'Host','Guest') {
     $expected = @('both slots replicated','verified 24 models first and third person with DOCK07 body and gloves','rewards verified','score replicated','respawn confirmed','finished round=3 self=0 other=0')
     if ($role -eq 'Host') { $expected += 'finished round=1 self=10 other=0','finished round=2 self=0 other=10','back to practice' }
     else { $expected += 'finished round=1 self=0 other=10','finished round=2 self=10 other=0','returned to menu' }
+    if ($lines.Contains("DUEL_TEST $role range=")) {
+        foreach ($distance in 1500,750,260) {
+            $expected += "range=$distance"
+            $shot = Join-Path $run "$role\Saved\Screenshots\Windows\${role}Range$distance.png"
+            if (!(Test-Path -LiteralPath $shot -PathType Leaf)) { throw "Missing $shot" }
+        }
+    }
     foreach ($i in 1..3) { $expected += "playing round=$i players=2" }
     foreach ($entry in $expected) {
         if (!$lines.Contains("DUEL_TEST $role $entry")) { throw "Missing $role $entry. See $run" }
     }
-    if ($lines -match 'Fatal error:|Assertion failed:|Ensure condition failed:|DUEL_TEST timeout') { throw "Runtime error. See $run\$role.log" }
+    if ($lines -match 'Fatal error:|Assertion failed:|Ensure condition failed:|DUEL_TEST timeout|LogMaterial: Error:|Failed to compile Material') { throw "Runtime error. See $run\$role.log" }
 }
 Write-Host "PASS: two game processes, three rounds, score, respawn, rematch, disconnect. Logs: $run"

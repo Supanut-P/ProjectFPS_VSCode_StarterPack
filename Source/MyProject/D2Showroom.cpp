@@ -24,6 +24,8 @@ AD2Showroom::AD2Showroom()
 	Camera->ShowFlags.SetFog(false);
 	Camera->ShowFlags.SetAtmosphere(false);
 	Camera->ShowFlags.SetMotionBlur(false);
+	Camera->PostProcessSettings.bOverride_ColorContrast = true;
+	Camera->PostProcessSettings.ColorContrast = FVector4(1,1,1,1.16f);
 	Body = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Manny"));
 	Model = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Product"));
 	for (UMeshComponent* Part : {static_cast<UMeshComponent*>(Body),static_cast<UMeshComponent*>(Model)})
@@ -34,7 +36,7 @@ AD2Showroom::AD2Showroom()
 		Part->SetVisibleInSceneCaptureOnly(true);
 	}
 	Body->SetSkeletalMesh(ConstructorHelpers::FObjectFinder<USkeletalMesh>(
-		TEXT("/Game/Characters/Dock07/SKM_Dock07")).Object);
+		TEXT("/Game/Dawn/Operator/SKM_Dock07")).Object);
 	Pose = ConstructorHelpers::FObjectFinder<UAnimSequence>(
 		TEXT("/Game/Characters/Mannequins/Anims/Rifle/MF_Rifle_Idle_ADS")).Object;
 	auto Light = [this](const TCHAR* Name, FVector Pos, FLinearColor Color, float Gain)
@@ -49,9 +51,9 @@ AD2Showroom::AD2Showroom()
 		Lamp->SetIntensityUnits(ELightUnits::Candelas);
 		Lamp->SetIntensity(Gain);
 	};
-	Light(TEXT("Softbox"),{-130,-90,115},{.84f,.93f,1},5.5f);
-	Light(TEXT("Rim"),{80,65,80},{1,.45f,.16f},7.5f);
-	Light(TEXT("Fill"),{-54,90,-40},{.3f,.61f,.91f},1.4f);
+	Light(TEXT("Softbox"),{-130,-90,115},{.87f,.94f,1},4.1f);
+	Light(TEXT("Rim"),{80,65,80},{1,.61f,.32f},6.2f);
+	Light(TEXT("Fill"),{-54,90,-40},{.3f,.61f,.91f},.95f);
 }
 
 void AD2Showroom::Render(const FD2Item& Item,int32 Skin,bool bCharacter,

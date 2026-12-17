@@ -18,8 +18,8 @@ namespace Duel
     constexpr int32 Seconds = 300;
     constexpr int32 Respawn = 3;
     constexpr int32 Countdown = 5;
-    constexpr TCHAR Menu[] = TEXT("/Game/Maps/ShiftDuelMenu");
-    constexpr TCHAR Arena[] = TEXT("/Game/Maps/ShiftWarehouse01");
+    constexpr TCHAR Menu[] = TEXT("/Game/Maps/DawnDuelMenu");
+    constexpr TCHAR Arena[] = TEXT("/Game/Maps/DawnWarehouse01");
     bool ValidHost(const FString& Text);
 }
 

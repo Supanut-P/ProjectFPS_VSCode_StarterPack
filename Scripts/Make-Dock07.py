@@ -7,7 +7,8 @@ from mathutils import Matrix, Vector
 
 root = Path(__file__).resolve().parents[1]
 work = root / "Saved/BlendLab"
-out = root / "ArtSource/Dock07"
+dawn = globals().get("dawn_study")
+out = dawn["out"] if dawn else root / "ArtSource/Dock07"
 out.mkdir(parents=True, exist_ok=True)
 assert not bpy.data.filepath and not bpy.context.scene.get("custom"), "Use a fresh project session"
 assert {o.name for o in bpy.data.objects} <= {"Camera", "Cube", "Light", "MCP_Test"}
@@ -51,6 +52,8 @@ palette = {
     "Amber": ((.57,.19,.025), .68,.15),
     "Ivory": ((.78,.72,.54), .08,.47),
 }
+if dawn:
+    palette.update(dawn["palette"])
 (out / "palette.json").write_text(json.dumps(palette, indent=2)+"\n")
 for name, (rgb, metal, rough) in palette.items():
     m = materials[name] = bpy.data.materials.new(name)
@@ -207,7 +210,10 @@ def limb(bone, end, wide, narrow):
                 (.69,1),(.55,1),(.28,1.06),(.12,1.04),(-.02,.95),(-.1,.67)]:
         r = (wide+(narrow-wide)*t)*k
         prof.append((-len_cm*t,r,r*1.09))
-    shell(bone,"Canvas",prof,base,.92)
+    if dawn and dawn.get("cloth"):
+        dawn["cloth"](globals(),bone,base,len_cm,wide,narrow)
+    else:
+        shell(bone,"Canvas",prof,base,.92)
     return base,len_cm
 
 for s in ("_l","_r"):
@@ -273,9 +279,12 @@ def finish(name, skinned):
     bpy.ops.uv.smart_project(angle_limit=1.12, island_margin=.002)
     bpy.ops.object.mode_set(mode='OBJECT')
     if skinned:
+        if dawn:
+            rig.data.pose_position = "REST"
         model.parent = rig
         model.modifiers.new("DockRig","ARMATURE").object = rig
         rig.select_set(True)
+        bpy.context.view_layer.update()
     bpy.ops.export_scene.fbx(filepath=str(out/(name+".fbx")), use_selection=True,
                              add_leaf_bones=False, bake_anim=False, use_mesh_modifiers=True,
                              mesh_smooth_type='FACE', use_custom_props=False)
@@ -283,6 +292,8 @@ def finish(name, skinned):
     parts.clear()
     return model
 
+if dawn:
+    dawn["tailor"](globals())
 body = finish("SKM_Dock07",True)
 # Local camera-space prop in UE centimetres, axes mapped on FBX export.
 def glove(mat, pos, size, radius=.65):
@@ -306,6 +317,8 @@ for i in range(4):
     glove("Slate",(-3.1,2.6,z),(1,2.8,1.44))
 glove("Rubber",(-8,-1.8,-4),(6,3,3),1.3)
 glove("Signal",(-8,6.35,-7),(3,.45,1))
+if dawn:
+    dawn["stitch"](glove)
 gloves = finish("SM_Dock07Gloves",False)
 gloves.hide_render = True
 gloves.hide_set(True)
@@ -338,7 +351,7 @@ for name,angle,scale,target in [("Side",90,222,center),("Back",180,222,center),(
     cam.location = target + front*(400*math.cos(a))+right*(400*math.sin(a))+up*17
     aim(cam,target)
     cam.data.ortho_scale = scale
-    scene.render.filepath = str(work/(name+".png"))
+    scene.render.filepath = str((out if dawn else work)/(name+".png"))
     bpy.ops.render.render(write_still=True)
 bpy.ops.object.select_all(action='DESELECT')
 body.select_set(True)

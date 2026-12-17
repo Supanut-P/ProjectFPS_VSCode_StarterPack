@@ -15,7 +15,7 @@ public class MyProject : ModuleRules
             "EnhancedInput"
         });
 
-        PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "ApplicationCore" });
+        PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "ApplicationCore", "AnimationCore" });
         RuntimeDependencies.Add("$(EngineDir)/Content/Slate/Fonts/NotoSansThai-Regular.ttf", StagedFileType.UFS);
     }
 }

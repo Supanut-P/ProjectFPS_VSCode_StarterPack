@@ -1,9 +1,41 @@
 #include "D2Match.h"
+#include "Animation/BlendSpace.h"
+#include "Animation/AnimSequence.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Engine/StaticMesh.h"
 #include "UObject/Package.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDockGaitTest, "WarehouseDuel.Motion.DirectionSamples",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDockGaitTest::RunTest(const FString& Parameters)
+{
+    const auto* Space = LoadObject<UBlendSpace>(nullptr,TEXT("/Game/Dawn/Animation/BS_DockMotion.BS_DockMotion"));
+    if (!TestNotNull(TEXT("directional motion"),Space)) return false;
+    TSet<FString> Used;
+    for (const auto& Sample : Space->GetBlendSamples())
+    {
+        if (!TestNotNull(TEXT("motion clip"),Sample.Animation.Get())) return false;
+        TestTrue(TEXT("same skeleton"), Sample.Animation->GetSkeleton()==Space->GetSkeleton());
+        const auto& P = Sample.SampleValue;
+        FString Expected = TEXT("MF_Rifle_Idle_ADS");
+        if (!P.IsNearlyZero())
+        {
+            const double Outer = FMath::Max(FMath::Abs(P.X),FMath::Abs(P.Y));
+            TestTrue(TEXT("walk or jog ring"),Outer==.5 || Outer==1.);
+            Expected = Outer==.5 ? TEXT("MF_Rifle_Walk") : TEXT("MF_Rifle_Jog");
+            if (P.X!=0) Expected += P.X>0 ? TEXT("_Fwd") : TEXT("_Bwd");
+            if (P.Y!=0) Expected += P.Y>0 ? TEXT("_Right") : TEXT("_Left");
+        }
+        TestEqual(TEXT("clip direction"), Sample.Animation->GetName(), Expected);
+        Used.Add(Expected);
+    }
+    TestEqual(TEXT("sample count"), Space->GetBlendSamples().Num(), 17);
+    TestEqual(TEXT("distinct poses"), Used.Num(), 17);
+    return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDuelAddressTest, "WarehouseDuel.Network.HostAddress",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -77,8 +109,8 @@ bool FDockAssetsTest::RunTest(const FString& Parameters)
     for (const auto& Row : Catalog->Items)
     {
         if (!TestNotNull(TEXT("model"),Row.Model.Get())) return false;
-        TestEqual(TEXT("SHIFT catalog model"), Row.Model->GetOutermost()->GetName(),
-            FString(TEXT("/Game/Shift/SM_")) + Row.Code.ToString());
+        TestEqual(TEXT("Dawn catalog model"), Row.Model->GetOutermost()->GetName(),
+            FString(TEXT("/Game/Dawn/Kit/SM_")) + Row.Code.ToString());
         Meshes.Add(Row.Model.Get());
         Codes.Add(Row.Code);
         if (!FMath::IsWithinInclusive(Row.Family,0,5)) return false;
@@ -107,6 +139,12 @@ bool FDockAssetsTest::RunTest(const FString& Parameters)
 #include "Misc/Parse.h"
 #include "UnrealClient.h"
 #include "D2Showroom.h"
+#include "EnhancedPlayerInput.h"
+#include "InputAction.h"
+#include "Animation/AnimSingleNodeInstance.h"
+#include "Camera/CameraActor.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerStart.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "GameFramework/GameUserSettings.h"
@@ -284,6 +322,38 @@ void AD2PlayerController::TickLoopbackTest()
         if (Rounds == 2 && Peer)
         {
             const auto& Items = GetGameInstance<UD2GameInstance>()->Catalog->Items;
+            // Let both cameras settle before capturing any items. Use the open
+            // center lane to check silhouette and finish at three distances.
+            static constexpr int32 Ranges[] = { 1500, 750, 260 };
+            static int32 RangeIndex = 0;
+            static double StableSince = 0;
+            if (RangeIndex < UE_ARRAY_COUNT(Ranges))
+            {
+                const int32 Range = Ranges[RangeIndex];
+                const FVector A(-750,90,98);
+                const FVector B = A + FVector(Range,0,0);
+                if (Host && Now >= NextAction)
+                {
+                    Mine->SetActorLocation(A);
+                    Peer->SetActorLocation(B);
+                    SetControlRotation(FRotator::ZeroRotator);
+                    Peer->GetController()->ClientSetRotation(FRotator(0,180,0),true);
+                    NextAction = Now + 1.;
+                }
+                const bool InPlace = Mine->GetActorLocation().Equals(Host ? A : B,5.)
+                    && Peer->GetActorLocation().Equals(Host ? B : A,5.)
+                    && GetControlRotation().Vector().X * (Host ? 1. : -1.) > .99;
+                if (!InPlace) StableSince = 0;
+                else if (!StableSince) StableSince = Now;
+                else if (Now-StableSince > .45)
+                {
+                    FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("%sRange%d.png"),PeerLabel,Range),true,false);
+                    UE_LOG(LogTemp,Display,TEXT("DUEL_TEST %s range=%d"),PeerLabel,Range);
+                    ++RangeIndex;
+                    StableSince = 0;
+                }
+                return;
+            }
             static int32 Fixture = 0;
             static TSet<FName> Verified;
             const auto* Current = Mine->ActiveItem();
@@ -297,7 +367,8 @@ void AD2PlayerController::TickLoopbackTest()
                 for (const auto* Part : Parts)
                 {
                     const auto Mesh = Part->GetStaticMesh();
-                    if (Mesh==Item->Model && Part->bOnlyOwnerSee==bOwn && Part->bOwnerNoSee!=bOwn) Equipped = true;
+                    if (Mesh==Item->Model && Part->bOnlyOwnerSee==bOwn && Part->bOwnerNoSee!=bOwn)
+                        Equipped = bOwn || (Part->GetAttachParent()==Body && Part->GetAttachSocketName()==TEXT("hand_r"));
                     if (Mesh && Mesh->GetFName()==FName(TEXT("SM_Dock07Gloves")) && Part->bOnlyOwnerSee
                         && !Part->bOwnerNoSee && Part->GetMaterial(0)==Mesh->GetMaterial(0)) Gloves = true;
                 }
@@ -309,17 +380,10 @@ void AD2PlayerController::TickLoopbackTest()
                 Verified.Add(Current->Code);
                 if (Verified.Num()==24)
                     UE_LOG(LogTemp,Display,TEXT("DUEL_TEST %s verified 24 models first and third person with DOCK07 body and gloves"),PeerLabel);
-                if (Verified.Num()==3 || Verified.Num()==21)
-                    FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("%sKit%d.png"),PeerLabel,Verified.Num()),true,false);
+                FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("%sKit%d.png"),PeerLabel,Verified.Num()),true,false);
             }
             if (Host && Now >= NextAction && Fixture <= Items.Num())
             {
-                if (!Fixture)
-                {
-                    const FVector Forward = Mine->GetActorForwardVector();
-                    Peer->SetActorLocation(Mine->GetActorLocation()+Forward*260);
-                    Peer->GetController()->ClientSetRotation((-Forward).Rotation(),true);
-                }
                 for (auto* Avatar : {Mine, Peer})
                 {
                     auto* PS = Avatar->GetPlayerState<AD2PlayerState>();
@@ -397,16 +461,188 @@ void AD2PlayerController::TickLoopbackTest()
 
 void AD2PlayerController::TickDockTest()
 {
+    static const bool Motion = FParse::Param(FCommandLine::Get(), TEXT("DockMotion"));
     static const bool Inspect = FParse::Param(FCommandLine::Get(), TEXT("DockInspect"));
     static const bool Restore = FParse::Param(FCommandLine::Get(), TEXT("DockRestore"));
     static const bool Bench = FParse::Param(FCommandLine::Get(), TEXT("DockBench"));
-    if ((!Inspect && !Restore && !Bench) || !GetWorld()->IsGameWorld() || !FParse::Param(FCommandLine::Get(),TEXT("unattended"))) return;
+    if ((!Inspect && !Restore && !Bench && !Motion) || !GetWorld()->IsGameWorld() || !FParse::Param(FCommandLine::Get(),TEXT("unattended"))) return;
     auto* GI = GetGameInstance<UD2GameInstance>();
     static int32 Step = 0;
     const double Now = FPlatformTime::Seconds();
     static double Next = Now + 2;
     if (Now < Next) return;
     auto Shot = [](FString Name) { FScreenshotRequest::RequestScreenshot(Name+TEXT(".png"),true,false); };
+    if (Inspect && FParse::Param(FCommandLine::Get(),TEXT("DockRoute")))
+    {
+        if (GetNetMode()!=NM_Standalone) return;
+        if (bAtMenu)
+        {
+            if (!Step) { GI->Host(true); Step=1; Next=Now+3; }
+            return;
+        }
+        auto* Avatar = GetPawn<AD2Character>();
+        if (!Avatar || !Step) return;
+        const int32 Frame = Step++ - 1;
+        auto Place = [this,Avatar](FVector Position, FRotator Direction)
+        {
+            Avatar->GetCharacterMovement()->StopMovementImmediately();
+            Avatar->SetActorLocationAndRotation(Position, Direction, false, nullptr, ETeleportType::TeleportPhysics);
+            SetControlRotation(Direction);
+        };
+        if (Frame < 80)
+        {
+            const int32 StartIndex = Frame/20;
+            if (Frame%20==0)
+            {
+                int32 N = 0;
+                for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
+                {
+                    if (N++ != StartIndex) continue;
+                    Place(It->GetActorLocation(), It->GetActorRotation());
+                    UE_LOG(LogTemp,Display,TEXT("DOCK_START %d %s %s"),StartIndex,*It->PlayerStartTag.ToString(),*It->GetActorLocation().ToString());
+                }
+            }
+            if (Frame%20==18) Shot(FString::Printf(TEXT("Spawn%d"),StartIndex));
+            return;
+        }
+        // Move along the normal collision geometry. Only reset between the three lanes.
+        static double Highest = 0;
+        static bool Ramp = false, Center = false;
+        auto Position = Avatar->GetActorLocation();
+        if (Frame==80) Place(FVector(-1000,1260,102),FRotator::ZeroRotator);
+        if (Frame==195)
+        {
+            Ramp = Highest>220 && Position.Z<120 && Position.X>900;
+            Place(FVector(-760,90,102),FRotator::ZeroRotator);
+        }
+        if (Frame==285)
+        {
+            Center = Position.X>680;
+            Place(FVector(-1650,-370,102),FRotator(0,17,0));
+        }
+        if (Frame>=80 && Frame<195) Highest=FMath::Max(Highest,Position.Z);
+        if (Frame<320) Avatar->AddMovementInput(FVector::ForwardVector,1.f);
+        if (Frame==100 || Frame==134 || Frame==176 || Frame==226 || Frame==252 || Frame==301 || Frame==317)
+            Shot(FString::Printf(TEXT("Lane%d"),Frame));
+        if (Frame>=320)
+        {
+            UE_LOG(LogTemp,Display,TEXT("DOCK_ROUTE ramp=%d center=%d crates=%d height=%.1f end=%s"),
+                Ramp, Center, Position.X>-1150,Highest,*Position.ToString());
+            FPlatformMisc::RequestExit(false);
+        }
+        return;
+    }
+    if (Inspect && FParse::Param(FCommandLine::Get(),TEXT("DockGallery")))
+    {
+        const auto& Items = GI->Catalog->Items;
+        if (Step >= Items.Num()*3)
+        {
+            UE_LOG(LogTemp,Display,TEXT("DOCK_GALLERY rotated=%d"), Items.Num());
+            FPlatformMisc::RequestExit(false);
+            return;
+        }
+        const auto& Item = Items[Step/3];
+        if (Step%3==0)
+        {
+            Filter = Item.Family;
+            Selected = Step/3;
+            Show(EScreen::Store);
+        }
+        else if (Step%3==1) Stage->Turn(128);
+        else Shot(TEXT("View_")+Item.Code.ToString());
+        Next = Now+.30;
+        ++Step;
+        return;
+    }
+    if (Motion)
+    {
+        // Capture a repeatable 30 Hz route from an isolated local practice profile.
+        if (GetNetMode() != NM_Standalone) return;
+        if (bAtMenu)
+        {
+            if (Step == 0) { GI->Host(true); Step = 1; Next = Now + 3; }
+            return;
+        }
+        auto* Avatar = GetPawn<AD2Character>();
+        auto* Input = Cast<UEnhancedPlayerInput>(PlayerInput);
+        if (!Avatar || !Input || Step < 1) return;
+        const int32 Frame = Step++ - 1;
+        if (FParse::Param(FCommandLine::Get(),TEXT("DockObserver")))
+        {
+            static TWeakObjectPtr<ACameraActor> Camera;
+            if (!Camera.IsValid())
+            {
+                Camera = GetWorld()->SpawnActor<ACameraActor>();
+                // Only the test observer ignores the targets between it and the pawn.
+                for (TActorIterator<AStaticMeshActor> It(GetWorld()); It; ++It)
+                    if (It->GetStaticMeshComponent()->GetStaticMesh()==Avatar->PracticeMesh.Get())
+                        HiddenActors.Add(*It);
+                SetViewTarget(Camera.Get());
+            }
+            const FVector Offset = Avatar->GetActorForwardVector()*250 + Avatar->GetActorRightVector()*36 + FVector(0,0,42);
+            // Frame the standing and lowered poses during the capsule height transition.
+            const FVector Focus = Avatar->GetActorLocation() + FVector(0,0,Avatar->bIsCrouched ? 20 : 0);
+            Camera->SetActorLocationAndRotation(Focus+Offset,(-Offset).Rotation());
+            const auto* Mesh = Avatar->GetMesh();
+            auto Height = [Mesh](FName Bone) { return Mesh->GetSocketTransform(Bone, RTS_Component).GetTranslation().Z; };
+            const double Hip = Height(TEXT("pelvis"));
+            const double Left = Height(TEXT("foot_l"));
+            const double Right = Height(TEXT("foot_r"));
+            static double Standing = 0.;
+            if (Frame == 8) Standing = Hip;
+            if (Frame == 8 || Frame == 60 || Frame == 157 || Frame == 177)
+                UE_LOG(LogTemp,Display,TEXT("DOCK_POSE frame=%d hip=%.1f left=%.1f right=%.1f"),Frame,Hip,Left,Right);
+            if (Frame == 60 && Avatar->GetCharacterMovement()->IsFalling() && Left > 26 && Right > 15)
+                UE_LOG(LogTemp,Display,TEXT("DOCK_AIR feet lifted"));
+            if (Frame == 157 && Avatar->bIsCrouched && Hip < Standing - 40 && FMath::Max(Left, Right) < 20)
+                UE_LOG(LogTemp,Display,TEXT("DOCK_CROUCH lowered"));
+            if (Frame == 177 && !Avatar->bIsCrouched && FMath::Abs(Hip - Standing) < 3)
+                UE_LOG(LogTemp,Display,TEXT("DOCK_CROUCH recovered"));
+        }
+        static bool ForwardPose = false, BackPose = false, LeftPose = false, RightPose = false;
+        if (auto* Anim = Avatar->GetMesh()->GetSingleNodeInstance())
+        {
+            FVector Pose, Filtered;
+            Anim->GetBlendSpaceState(Pose,Filtered);
+            ForwardPose |= Pose.X > .65;
+            BackPose |= Pose.X < -.65;
+            LeftPose |= Pose.Y < -.30;
+            RightPose |= Pose.Y > .30;
+        }
+        static bool Walked = false, Ran = false, Jumped = false, Crouched = false;
+        static bool Side = false, Back = false, Secondary = false;
+        const FVector Speed = Avatar->GetVelocity();
+        const FVector Local = Avatar->GetActorTransform().InverseTransformVectorNoScale(Speed);
+        Walked |= Frame < 37 && Local.X > 150;
+        Ran |= Local.X > Avatar->WalkSpeed + 20;
+        Jumped |= Avatar->GetCharacterMovement()->IsFalling() && Speed.Z > 10;
+        Crouched |= Avatar->bIsCrouched;
+        Side |= FMath::Abs(Local.Y) > 100;
+        Back |= Local.X < -100;
+        Secondary |= Avatar->Secondary();
+        if (Frame >= 180)
+        {
+            UE_LOG(LogTemp,Display,TEXT("DOCK_GAIT forward=%d backward=%d left=%d right=%d"),
+                ForwardPose, BackPose, LeftPose, RightPose);
+            UE_LOG(LogTemp,Display,TEXT("DOCK_MOTION walk=%d run=%d jump=%d crouch=%d side=%d back=%d switch=%d"),
+                Walked, Ran, Jumped, Crouched, Side, Back, Secondary && !Avatar->Secondary());
+            FPlatformMisc::RequestExit(false);
+            return;
+        }
+        FVector2D Move = FVector2D::ZeroVector;
+        if (Frame >= 12 && Frame < 55) Move.Y = 1;
+        if (Frame >= 37 && Frame < 55) Input->InjectInputForAction(Avatar->SprintAction, FInputActionValue(true));
+        if (Frame == 47) Input->InjectInputForAction(Avatar->JumpAction, FInputActionValue(true));
+        if (Frame == 63) Avatar->ChooseSecondary();
+        if (Frame >= 76 && Frame < 113) Move.Y = -1;
+        if (Frame >= 114 && Frame < 127) Move.X = 1;
+        if (Frame >= 127 && Frame < 140) Move.X = -1;
+        if (Frame == 134) Avatar->ChoosePrimary();
+        if (Frame >= 143 && Frame < 163) Input->InjectInputForAction(Avatar->CrouchAction, FInputActionValue(true));
+        if (!Move.IsNearlyZero()) Input->InjectInputForAction(Avatar->MoveAction, Move);
+        Shot(FString::Printf(TEXT("Dawn%03d"),Frame));
+        return;
+    }
     if (Bench)
     {
         if (bAtMenu && Step == 0)

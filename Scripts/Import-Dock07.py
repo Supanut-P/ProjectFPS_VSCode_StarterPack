@@ -5,6 +5,11 @@ import unreal as ue
 
 art = Path(__file__).resolve().parents[1] / "ArtSource/Dock07"
 dest = "/Game/Characters/Dock07"
+if __name__ == "dawn_operator":
+    root = Path(__file__).resolve().parents[1]
+    assert Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir())).resolve() == root/"Saved/Dawn14"
+    art = root / "Saved/DawnFinal"
+    dest = "/Game/Dawn/Operator"
 ref = ue.load_asset("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple")
 skeleton = ref.get_editor_property("skeleton")
 tools = ue.AssetToolsHelpers.get_asset_tools()

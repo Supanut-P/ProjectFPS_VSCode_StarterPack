@@ -273,7 +273,7 @@ TSharedRef<SWidget> AD2PlayerController::BuildMenu()
         Item(TEXT("กลับเมนูหลัก"), [GI]() { GI->Leave(); });
     }
     Add(Live([GI]() { return GI->Message; },13,Amber), 8);
-    Add(Label(TEXT("1 V 1     /     05:00     /     V 1.3.0"), 11, Mist, true));
+    Add(Label(TEXT("1 V 1     /     05:00     /     V 1.4.0"), 11, Mist, true));
     return SNew(SOverlay)
         + SOverlay::Slot()[Panel(SNew(SBox), FMargin(0), FLinearColor(.003f,.009f,.014f,.28f))]
         + SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(55,18)

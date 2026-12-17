@@ -120,6 +120,8 @@ protected:
 	UPROPERTY() TObjectPtr<class UStaticMeshComponent> ThirdModel;
 	UPROPERTY() TObjectPtr<class UAnimSequence> IdlePose;
 	UPROPERTY() TObjectPtr<class UAnimSequence> JogPose;
+	UPROPERTY() TObjectPtr<class UBlendSpace> Locomotion;
+	FVector Gait = FVector::ZeroVector;
 	int32 Reserves[2] = {0,0};
 	double SwitchAt = -1;
 	double PulseAt = -1;

@@ -80,7 +80,7 @@ env = {key: u.LinearColor(*rgb, 1 if key=="frost" else .32 if key=="hot" else .0
 paint = {key: u.LinearColor(max(.032, sum(rgb)/3*1.45), 0, 0, 1) for key,rgb in palette.items()}
 paint.update(paint=u.LinearColor(.2,.92,0,1), hot=u.LinearColor(.2,1,.55,1),
              light=u.LinearColor(.32,1,1,1), glass=u.LinearColor(.11,.44,.18,1))
-warehouse = surface()
+warehouse = None if __name__ == "dawn_preview" else surface()
 finish = assets.load_asset("/Game/Armory/M_Forged")
 
 
@@ -91,8 +91,11 @@ def create(code, mesh):
     positions, normals, colors, triangles, uv = [], [], [], [], []
     colors_by_name = paint if code in codes else env
     points = mesh["points"]
+    authored = "uv" in mesh or "normals" in mesh
+    if authored:
+        assert len(mesh["uv"]) == len(mesh["normals"]) == len(mesh["triangles"]), code
     verts = [u.Vector(*p) for p in points]
-    for i,j,k,label in mesh["triangles"]:
+    for face,(i,j,k,label) in enumerate(mesh["triangles"]):
         a,b,c = points[i],points[j],points[k]
         x,y,z = (c[d]-a[d] for d in range(3))
         r,s,t = (b[d]-a[d] for d in range(3))
@@ -102,14 +105,22 @@ def create(code, mesh):
         normal = u.Vector(*(v/mag for v in n))
         q = len(positions)
         triangles.append(u.IntVector(q,q+1,q+2))
-        # Project onto the dominant plane to keep tangents valid on end caps.
+        # Keep the 1.3 projection only for the original meshes without corner data.
         axis = max(range(3), key=lambda d:abs(n[d]))
-        for idx in (i,j,k):
+        for corner,idx in enumerate((i,j,k)):
             p = points[idx]
             positions.append(verts[idx])
-            normals.append(normal)
             colors.append(colors_by_name[label])
-            uv.append(u.Vector2D(p[(axis+1)%3]*.02, p[(axis+2)%3]*.02))
+            if authored:
+                s0,t0 = mesh["uv"][face][corner]
+                ns = mesh["normals"][face][corner]
+                assert math.isfinite(s0) and math.isfinite(t0), (code,face)
+                assert len(ns)==3 and abs(math.hypot(*ns)-1)<.001, (code,face)
+                normals.append(u.Vector(*ns))
+                uv.append(u.Vector2D(s0,1-t0))
+            else:
+                normals.append(normal)
+                uv.append(u.Vector2D(p[(axis+1)%3]*.02, p[(axis+2)%3]*.02))
     dm = u.DynamicMesh()
     buffers = prop(u.GeometryScriptSimpleMeshBuffers(), vertices=positions, normals=normals,
                    vertex_colors=colors, triangles=triangles, uv0=uv)
@@ -119,17 +130,30 @@ def create(code, mesh):
     obj, result = u.GeometryScript_NewAssetUtils.create_new_static_mesh_asset_from_mesh(
         dm, folder+"/"+name, options)
     assert obj, (code, result)
-    obj.set_material(0, finish if code in codes else warehouse)
+    if __name__ == "dawn_preview":
+        source = assets.load_asset("/Game/Shift/"+name)
+        assert source and source.get_material(0)
+        obj.set_material(0,source.get_material(0))
+    else:
+        obj.set_material(0, finish if code in codes else warehouse)
     assert assets.save_loaded_asset(obj)
     return obj
 
 
-models = {key:create(key,val) for key,val in data.items()}
-for row in items:
-    prop(row, model=models[str(row.get_editor_property("code"))])
-klass = u.load_class(None, "/Script/MyProject.D2Catalog")
-catalog = existing("DA_Shift") or tools.create_asset("DA_Shift", folder, klass,
-                                                     prop(u.DataAssetFactory(), data_asset_class=klass))
-prop(catalog, items=items, gloves=base.get_editor_property("gloves"))
-assert assets.save_loaded_asset(catalog, False)
-u.log("SHIFT imported 46 Blender meshes and 24 catalog entries")
+if __name__ == "dawn_preview":
+    # Only the dedicated review script supplies these inputs. Keep released assets intact.
+    assert Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve() == (root/"Saved/Dawn14").resolve()
+    assert (detail_folder.startswith("/Game/Dawn/Detail_") or detail_folder=="/Game/Dawn/Kit") and ".." not in detail_folder
+    folder = detail_folder
+    assert set(details) <= data.keys()
+    models = {key:create(key,val) for key,val in details.items()}
+else:
+    models = {key:create(key,val) for key,val in data.items()}
+    for row in items:
+        prop(row, model=models[str(row.get_editor_property("code"))])
+    klass = u.load_class(None, "/Script/MyProject.D2Catalog")
+    catalog = existing("DA_Shift") or tools.create_asset("DA_Shift", folder, klass,
+                                                         prop(u.DataAssetFactory(), data_asset_class=klass))
+    prop(catalog, items=items, gloves=base.get_editor_property("gloves"))
+    assert assets.save_loaded_asset(catalog, False)
+    u.log("SHIFT imported 46 Blender meshes and 24 catalog entries")

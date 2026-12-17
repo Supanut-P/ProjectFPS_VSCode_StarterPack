@@ -2,7 +2,9 @@
 
 เกมดวล 1 ต่อ 1 สำหรับ Windows PC สร้างด้วย Unreal Engine 5.9.0 โปรเจกต์ยังใช้ชื่อ `MyProject.uproject` และโมดูล MyProject เพื่อรักษา references ของ Blueprint เดิม
 
-**รุ่นทดสอบ 1.3.0** มีร้านค้า คลัง 24 โมเดล สกิน โปรไฟล์ในเครื่อง ยศ และภารกิจรายวัน เครื่องทั้งสองต้องใช้ชุดเกมเดียวกัน การทดสอบบนเครื่องเดียวไม่ยืนยันการเล่นข้ามบ้านผ่าน Tailscale
+**รุ่นทดสอบ 1.4.0** มีร้านค้า คลัง 24 โมเดล สกิน โปรไฟล์ในเครื่อง ยศ และภารกิจรายวัน เครื่องทั้งสองต้องใช้ชุดเกมเดียวกัน การทดสอบบนเครื่องเดียวไม่ยืนยันการเล่นข้ามบ้านผ่าน Tailscale
+
+ดู [วิธีสร้างชุดกะเช้า](ArtSource/Dawn/README_TH.md) และ [หลักฐานการทดสอบ](Docs/QA_V1_4_TH.md)
 
 ## สร้างและปรับโมเดลด้วย Blender
 
@@ -31,7 +33,7 @@
 .\Scripts\Build-Warehouse.ps1 -Target Shipping
 ```
 
-แต่ละคำสั่งบิลด์ Editor และเรียกชุดทดสอบ WarehouseDuel ก่อน แยกผลไปที่ Saved/DuelTests ส่วน Development และ Shipping จะทำ BuildCookRun แล้วบันทึกโฟลเดอร์ Windows และ ProjectFPS-v1.3.0-Windows.zip พร้อมคู่มือใน Packaged แยกตามเวลาที่สร้าง สามารถระบุไดรฟ์เก็บชุดแจกด้วย `-OutputRoot` ได้
+แต่ละคำสั่งบิลด์ Editor และเรียกชุดทดสอบ WarehouseDuel ก่อน แยกผลไปที่ Saved/DuelTests ส่วน Development และ Shipping จะทำ BuildCookRun แล้วบันทึกโฟลเดอร์ Windows และ ProjectFPS-v1.4.0-Windows.zip พร้อมคู่มือใน Packaged แยกตามเวลาที่สร้าง สามารถระบุไดรฟ์เก็บชุดแจกด้วย `-OutputRoot` ได้
 
 ใน VS Code เปิดโฟลเดอร์โปรเจกต์แล้วกด Ctrl+Shift+B เพื่อสร้าง Development หรือเลือก Terminal → Run Task → Warehouse Duel · Shipping เพื่อสร้างชุดแจก งานทั้งสองเก็บไฟล์ใน `%USERPROFILE%\Documents\ProjectFPS-Builds` เพื่อประหยัดพื้นที่ไดรฟ์โปรเจกต์
 
@@ -39,7 +41,7 @@
 
 ใช้ Terminal → Run Task → Warehouse Duel · Test shop and saves ระบุโฟลเดอร์ Windows จากชุด Development ล่าสุด ทดสอบที่ 1280×720 และ 1920×1080 พร้อมเปิดซ้ำและทดสอบไฟล์เสียในโปรไฟล์จำลอง ตรวจภาพและ log ใน Saved/DockChecks งาน Benchmark 1080p Medium ทดสอบโหมดซ้อมแยกต่างหาก โดยหมุนกล้อง 20 วินาทีหลังอุ่นเครื่องและบันทึก FPS กับเวลาเฟรมเปอร์เซ็นไทล์ที่ 95
 
-รุ่น 1.3.0 ใช้แค็ตตาล็อก Content/Shift/DA_Shift และฉาก ShiftDuelMenu กับ ShiftWarehouse01 บิลด์จากไฟล์ Unreal ในโปรเจกต์ได้ทันที ดู [วิธีสร้างโมเดล SHIFT](ArtSource/Shift/README_TH.md) สำหรับงานศิลป์ แค็ตตาล็อก DA_Dock เดิมเป็นต้นทางของรหัส ราคา และค่าสถานะ
+รุ่น 1.4.0 ใช้แค็ตตาล็อก Content/Dawn/Kit/DA_Dawn และฉาก DawnDuelMenu กับ DawnWarehouse01 บิลด์จากไฟล์ Unreal ในโปรเจกต์ได้ทันที ดู [วิธีสร้างโมเดล SHIFT](ArtSource/Shift/README_TH.md) สำหรับงานศิลป์ แค็ตตาล็อก DA_Dock เดิมเป็นต้นทางของรหัส ราคา และค่าสถานะ
 
 ### ทดสอบ Multiplayer ในเครื่อง
 
@@ -56,11 +58,11 @@ $dev = Get-ChildItem "$env:USERPROFILE\Documents\ProjectFPS-Builds" -Directory -
 
 ## ตรวจรับ
 
-1. เปิด ShiftDuelMenu ใน Editor และเปิด ShiftWarehouse01 แบบ Listen Server สองผู้เล่น ตรวจการเคลื่อนที่ HUD คะแนน และเวลาในทั้งสองหน้าต่าง
+1. เปิด DawnDuelMenu ใน Editor และเปิด DawnWarehouse01 แบบ Listen Server สองผู้เล่น ตรวจการเคลื่อนที่ HUD คะแนน และเวลาในทั้งสองหน้าต่าง
 2. ทดสอบจากชุด Development สองโปรเซสผ่าน 127.0.0.1 แล้วตรวจกรณี IP ผิด ห้องเต็ม โฮสต์ออก เพื่อนหลุด และกลับเข้าห้อง
 3. ตรวจว่าแต้มซ้อมถูกล้าง นับถอยหลัง 5 วินาที เริ่มที่ 100 HP เกิดใหม่ใน 3 วินาที จบที่ 10 แต้ม หรือครบ 5 นาทีทั้งกรณีคะแนนต่างและเสมอ ตรวจการเล่นใหม่ 3 แมตช์
 4. แตก ZIP ของ Shipping บน Windows เครื่องที่สองที่ไม่มี Unreal Editor ทดสอบผ่าน Tailscale คนละเครือข่าย ตรวจฟอนต์ไทย การจำค่า และประสิทธิภาพเป้าหมาย 60 FPS ที่ 1080p Medium
 
 [คู่มือผู้เล่น](Docs/README_TH.md) · [วิธีเล่น](Docs/HOW_TO_PLAY_TH.md) · [เชื่อมต่อเพื่อน](Docs/MULTIPLAYER_SETUP_TH.md) · [ที่มาของ Asset](Docs/ASSET_REGISTER.csv)
 
-เมนูและ HUD รุ่นนี้ใช้ Slate ใน D2PlayerController กับ D2Lobby ส่วน BP_D2Character, WBP_HUD และ TestMap เก็บไว้สำหรับต้นแบบเดิม แผนที่สำหรับแพ็กเกมคือ ShiftDuelMenu และ ShiftWarehouse01
+เมนูและ HUD รุ่นนี้ใช้ Slate ใน D2PlayerController กับ D2Lobby ส่วน BP_D2Character, WBP_HUD และ TestMap เก็บไว้สำหรับต้นแบบเดิม แผนที่สำหรับแพ็กเกมคือ DawnDuelMenu และ DawnWarehouse01

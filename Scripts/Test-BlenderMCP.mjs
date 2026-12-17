@@ -10,7 +10,7 @@ if (!process.argv.includes('--approve-python')) {
   throw Error('Obtain user approval for Blender Python before running this test');
 }
 const jobs = process.argv.slice(2).filter(arg => arg !== '--approve-python');
-if (jobs.length > 1 || jobs.some(job => !['--make-dock07', '--make-shift'].includes(job))) {
+if (jobs.length > 1 || jobs.some(job => !['--make-dock07', '--make-shift', '--make-dawn', '--make-dawn-full'].includes(job))) {
   throw Error('Select one approved project scene only');
 }
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -60,9 +60,13 @@ try {
     'result = {"D07_OK": [bpy.app.version_string, bpy.context.scene.name, list(bpy.data.objects.keys())]}'
   ].join('\n'));
   if (jobs.length) {
-    const script = jobs[0] === '--make-shift' ? 'Make-Shift.py' : 'Make-Dock07.py';
+    const script = {'--make-shift':'Make-Shift.py', '--make-dock07':'Make-Dock07.py',
+      '--make-dawn':'Make-Dawn.py', '--make-dawn-full':'Make-Dawn.py'}[jobs[0]];
     const path = JSON.stringify(resolve(root, 'Scripts', script));
-    await execute('import runpy\nrunpy.run_path(' + path + ')\nimport bpy\nresult = {"D07_OK": bpy.data.filepath}');
+    if (jobs[0] === '--make-dawn-full') {
+      const grain = JSON.stringify(resolve(root, 'Scripts','Dawn-Grain.py'));
+      await execute(`import runpy,bpy\nrunpy.run_path(${path},init_globals={"stage":"full"})\nrunpy.run_path(${grain})\nresult = {"D07_OK": bpy.data.filepath}`);
+    } else await execute('import runpy\nrunpy.run_path(' + path + ')\nimport bpy\nresult = {"D07_OK": bpy.data.filepath}');
   }
 } finally {
   proc.stdin.end();

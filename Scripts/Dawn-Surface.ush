@@ -1,0 +1,205 @@
+// Dawn surfaces. All distances use the project's centimeters.
+// Colors are linear. The fourth component holds perceptual roughness.
+struct DawnField
+{
+    float hash(float2 v)
+    {
+        float3 p = frac(v.xyx*float3(.1031,.1030,.0973));
+        p += dot(p,p.yzx+33.33);
+        return frac((p.x+p.y)*p.z);
+    }
+    float noise(float2 p)
+    {
+        float2 i = floor(p), f = frac(p);
+        f = f*f*(3-2*f);
+        return lerp(lerp(hash(i),hash(i+float2(1,0)),f.x),
+                    lerp(hash(i+float2(0,1)),hash(i+1),f.x),f.y);
+    }
+    float rect(float2 p, float2 span, float aa)
+    {
+        float2 d = abs(p)-span;
+        return 1-smoothstep(-aa,aa,max(d.x,d.y));
+    }
+    float serial(float2 p, float aa)
+    {
+        float2 q = p + float2(.64,0);
+        float zero = rect(q,float2(.47,.86),aa)-rect(q,float2(.225,.61),aa);
+        q = p-float2(.56,0);
+        float seven = max(rect(q-float2(0,.73),float2(.48,.13),aa),
+                          rect(float2(q.x-.37*q.y-.035,q.y+.08),float2(.129,.78),aa));
+        return saturate(zero+seven);
+    }
+};
+DawnField f;
+float3 normalDir = normalize(N.xyz);
+float3 absN = abs(normalDir);
+float2 uv = absN.z>.64 ? P.xy : (absN.x>absN.y ? P.yz : P.xz);
+float2 st = absN.z>.64 ? W.xy : (absN.x>absN.y ? W.yz : W.xz);
+float px = max(.008,max(length(ddx(P.xyz)),length(ddy(P.xyz))));
+float3 tint = C.rgb;
+float rough = .61;
+
+#if SURFACE == 1
+// Trowelled concrete with wheel tracks, patched edges and rubber scuffs.
+float2 q = W.xy;
+float coarse = f.noise(q*.008);
+float t = f.noise(q*.042);
+float pits = f.noise(q*.89);
+float grit = f.noise(q*.245);
+float stains = smoothstep(.61,.89,coarse*.65+.25*t+.1*grit);
+float shift = sin(q.x*.0032)*11+19*sin(q.x*.0015);
+float lane = abs(abs(q.y)-shift-610);
+float band = abs(lane-85);
+float rubber = (1-smoothstep(8,14,band))*(.35+.65*f.noise(q*float2(.009,.29)));
+rubber *= smoothstep(.24,.67,f.noise(q*.018)+.17*grit);
+float tread = step(.51,frac(q.x*.113+abs(band-4)*.038));
+float rim = min(190-abs(P.x),225-abs(P.y));
+float seam = (1-smoothstep(.65,3.2+grit*4,rim));
+float score = 1-smoothstep(.15,.8,abs(frac((q.y+.037*q.x+f.noise(q*.02)*3)*.008)-.5)*124);
+tint = lerp(float3(.17,.181,.18),float3(.33,.313,.272),.65*coarse+.35*t);
+tint *= .87+.21*grit+.09*pits;
+tint *= 1-.30*stains-.33*seam-.51*rubber*(.69+.31*tread)-.18*score;
+float2 boxDist = abs(abs(q)-float2(845,605))-float2(263,110);
+float underCargo = (1-smoothstep(-4,51,max(boxDist.x,boxDist.y)+t*9))*step(0,q.x*q.y);
+float sweep = abs(length((q-float2(-1610,-1180))*float2(1.0,1.1))-684);
+float tire = (1-smoothstep(4,10,abs(sweep-39)))*(.58+.42*grit);
+tint *= 1-.34*tire-.42*underCargo;
+float joint = abs(uv.x+st.y*.041+f.noise(st*.05)*3);
+float scuff = (1-smoothstep(.05,1.25,joint))*smoothstep(.2,.79,t);
+tint *= 1-.16*scuff;
+tint *= 1-.19*smoothstep(.89,.97,pits);
+rough = .67+.14*grit-.27*rubber-.13*stains;
+#elif SURFACE == 2
+// Flaked industrial coatings. Dirt gathers at the base and under lips.
+float broad = f.noise(st*.021);
+float salt = f.noise(st*.41);
+float streak = f.noise(st*float2(.18,.012));
+float edge = max(smoothstep(96,121,abs(P.z)),min(smoothstep(237,264,abs(P.x)),smoothstep(79,108,abs(P.y))));
+float chips = smoothstep(.784,.888,.29*broad+.46*salt+.25*streak+.117*edge);
+float drip = saturate(.4*streak+.4*broad+.2*salt);
+float low = 1-smoothstep(-120,-59,P.z+20*drip);
+float3 coat = lerp(C.rgb,dot(C.rgb,float3(.24,.65,.11)).xxx,.23);
+float vertical = f.noise(st*float2(.63,.012));
+tint = coat*(.67+.32*drip+.105*salt+.09*vertical)*(1-.53*low);
+float leaks = smoothstep(.52,.87,vertical)*smoothstep(.05,.91,streak)*smoothstep(32,115,P.z);
+tint *= 1-.39*leaks;
+tint = lerp(tint,lerp(float3(.105,.042,.019),float3(.199,.106,.048),salt),chips*.81);
+float signX = P.x>0?1:-1;
+float2 label = float2(-signX*P.y-40,P.z-7);
+float mark = f.serial(label/16,min(.13,px*.03));
+float underline = f.rect(label+float2(0,18),float2(17,1.2),px*.4);
+float3 cream = float3(.82,.76,.61);
+float ink = saturate(mark+underline)*(1-smoothstep(.64,.91,salt))*(abs(P.x)>258?1:0);
+tint = lerp(tint,cream,ink*.83);
+float2 reg = float2(-signX*P.y+41,P.z-82);
+float printed = smoothstep(.28,.56,salt)*step(258,abs(P.x));
+float bars = 0;
+for (int s=0;s<5;s++) {
+   float2 center = float2((s%3)*2.25,s*-3.2);
+   bars += f.rect(reg-center,float2(15-(s%3)*2.25,.76),.28);
+}
+tint = lerp(tint,cream,printed*bars);
+rough = .39+.22*drip+.19*chips;
+#elif SURFACE == 3
+// Separate long grain from the painted braces on the crates.
+float2 woodUV = float2(uv.x,uv.y);
+if(absN.z>.64) woodUV = P.xy;
+float w = f.noise(woodUV*.043);
+float cut = woodUV.x+1.8*w+sin(woodUV.y*.035)*.51;
+float grain = f.noise(float2(cut*2.17,woodUV.y*.048));
+float fibres = f.noise(float2(cut*.67,woodUV.y*.021));
+float age = f.noise(st*.24);
+if(C.r>C.b*1.65 && C.g<C.r*.77 && C.r<.6)
+{
+    tint = lerp(float3(.127,.067,.029),float3(.49,.308,.145),.59*fibres+.41*grain);
+    tint *= .78+.28*w+.14*age;
+    tint *= .68+.32*smoothstep(0,14,abs(abs(P.z)-57));
+    rough = .79;
+}
+else
+{
+    tint *= .76+.32*age;
+    rough = .47+.17*age;
+}
+#elif SURFACE == 4
+// Zinc, concrete, doors, and the rear wall.
+float flow = f.noise(st*float2(.081,.006));
+float dust = f.noise(st*.23);
+float grime = f.noise(st*.018);
+float foot = 1-smoothstep(0,83,W.z+18*flow);
+tint = lerp(C.rgb,dot(C.rgb,float3(.24,.65,.11)).xxx,.16);
+tint *= (.63+.24*flow+.22*grime+.13*dust)*(1-.39*foot);
+rough = .52+.2*dust;
+#elif SURFACE == 5
+// Coated face shield with a cool clerestory reflection above a warm lower rim.
+float3 R = reflect(-normalize(V.xyz),normalDir);
+float grazing = pow(1-saturate(dot(normalDir,V.xyz)),3);
+float h = R.z+.17*R.x;
+float pane = 1-smoothstep(.028,.105,abs(h-.33));
+pane += .52*(1-smoothstep(.016,.084,abs(h+.47)));
+pane *= smoothstep(.055,.12,abs(frac((R.x+R.y*.79)*4.8)-.5));
+float glint = 1-smoothstep(.002,.025,abs(h-.49));
+float horizon = smoothstep(-.21,.35,h);
+tint = lerp(float3(.072,.028,.009),float3(.011,.023,.039),horizon);
+tint += .074*float3(1,.36,.065)*(1-smoothstep(.02,.21,abs(h+.22)));
+tint += float3(.40,.51,.57)*pane+float3(.43,.29,.11)*glint;
+tint += float3(.26,.143,.049)*grazing;
+rough = .18;
+#elif SURFACE == 6
+// Close-up fabric and coated leather. Fade the fine weave before it aliases.
+float2 cloth = uv*float2(16,14);
+float thread = (sin(cloth.x+sin(cloth.y))+.62*cos(cloth.y-cloth.x*.3))*.5;
+float fold = f.noise(uv*float2(.34,.12));
+float grain = f.noise(uv*3.1);
+float edge = pow(1-saturate(abs(dot(normalDir,V.xyz))),2);
+tint = Dye.rgb*(.75+.35*fold+.16*grain+.13*thread*(1-smoothstep(.06,.27,px)));
+tint += float3(.028,.034,.037)*edge;
+rough = saturate(Dye.a+.12*(grain-.5));
+#elif SURFACE == 7
+// Finish mask shared by the six families of fictional equipment.
+float patch = f.noise(uv*.92);
+float grain = f.noise(uv*8.8);
+float brushed = f.noise(uv*float2(.35,12));
+float3 alloy = float3(.84,.914,.98)*(.043+.78*C.r);
+float fade = .67+.2*patch+.12*grain+.12*brushed;
+float3 painted = lerp(Finish.rgb,float3(.206,.179,.14),.34);
+tint = lerp(alloy,painted,saturate(C.g)) * fade;
+float scuffed = smoothstep(.42,.9,abs(normalDir.z))*.11;
+float hair = smoothstep(.76-scuffed,.94,brushed)*smoothstep(.49,.77,patch);
+float oil = smoothstep(.48,.9, f.noise(uv*.21));
+tint *= 1-.20*oil;
+float3 rv = reflect(-normalize(V.xyz),normalDir);
+float sheen = smoothstep(.13,.91,rv.z);
+float bevel = 1-smoothstep(.08,.265,abs(rv.z-.52));
+tint *= .79+.22*sheen;
+tint += float3(.072,.09,.103)*bevel*(.51+.49*patch);
+tint += float3(.009,.014,.018)*smoothstep(.09,.71,abs(rv.x));
+tint = lerp(tint,float3(.41,.395,.357),hair*.78);
+float2 tag = float2(P.x-2.2,P.z-1.93);
+float stamp = f.serial(tag/1.07,min(.21,px*.48)) * step(.9,absN.y);
+tint = lerp(tint,float3(.76,.72,.56),stamp*.92);
+rough = .3+.22*patch+.09*grain+.13*oil;
+#elif SURFACE == 8
+// Dust collects above the sill and at the corners of the frosted panes.
+float2 panel = float2(frac(P.x/65),frac(P.z/78));
+float2 border = min(panel,1-panel);
+float clear = smoothstep(.02,.17,min(border.x,border.y));
+float rain = f.noise(st*float2(.47,.013));
+float cloud = f.noise(st*.012);
+float mist = f.noise(st*.23);
+float frost = smoothstep(.64,.98,Illumination);
+float3 sky = lerp(float3(.313,.455,.54),float3(.76,.866,.93),cloud);
+sky *= (.64+.36*clear)*(.67+.18*mist+.15*rain);
+tint = lerp(C.rgb*(.72+.34*mist),sky,frost);
+rough = .38+.28*rain;
+#elif SURFACE == 9
+// Preserve contrast on bay letters, floor markings and practice targets.
+float fleck = f.noise(st*1.08);
+float patch = f.noise(st*.068);
+float chalk = f.noise(st*float2(.09,.44));
+float missing = smoothstep(.72,.87,fleck*.38+patch*.35+chalk*.27);
+float wear = lerp(.46,.87,step(.9,absN.z))*missing;
+tint = lerp(C.rgb*(.85+.18*fleck+.12*chalk),float3(.145,.151,.156),wear);
+rough = .46+patch*.21+wear*.22;
+#endif
+return float4(max(tint,.002),saturate(rough));

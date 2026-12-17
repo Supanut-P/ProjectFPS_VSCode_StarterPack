@@ -8,7 +8,7 @@
 
 UD2Catalog* UD2Catalog::LoadCatalog()
 {
-	return LoadObject<UD2Catalog>(nullptr, TEXT("/Game/Shift/DA_Shift.DA_Shift"));
+	return LoadObject<UD2Catalog>(nullptr, TEXT("/Game/Dawn/Kit/DA_Dawn.DA_Dawn"));
 }
 
 const FD2Item* UD2Catalog::Find(FName Code) const

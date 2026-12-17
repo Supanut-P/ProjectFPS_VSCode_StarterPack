@@ -1,4 +1,5 @@
 #include "D2Character.h"
+#include "D2Pose.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
@@ -6,6 +7,8 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
+#include "Animation/BlendSpace.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Components/InputComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -50,7 +53,7 @@ AD2Character::AD2Character()
 	Gloves = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Gloves"));
 	Gloves->SetupAttachment(ViewModel);
 	Gloves->SetStaticMesh(ConstructorHelpers::FObjectFinder<UStaticMesh>(
-		TEXT("/Game/Characters/Dock07/SM_Dock07Gloves")).Object);
+		TEXT("/Game/Dawn/Operator/SM_Dock07Gloves")).Object);
 	ThirdModel = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WorldModel"));
 	ThirdModel->SetupAttachment(GetCapsuleComponent());
 	ThirdModel->SetRelativeLocation(FVector(43,12,47));
@@ -69,7 +72,7 @@ AD2Character::AD2Character()
 	bReplicates = true;
 	PrimaryActorTick.bCanEverTick = true;
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
-	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Body(TEXT("/Game/Characters/Dock07/SKM_Dock07"));
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Body(TEXT("/Game/Dawn/Operator/SKM_Dock07"));
 	static ConstructorHelpers::FClassFinder<UAnimInstance> Anim(TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed"));
 	GetMesh()->SetSkeletalMesh(Body.Object);
 	GetMesh()->SetAnimInstanceClass(Anim.Class);
@@ -77,6 +80,7 @@ AD2Character::AD2Character()
 	GetMesh()->SetOwnerNoSee(true);
 	IdlePose = ConstructorHelpers::FObjectFinder<UAnimSequence>(TEXT("/Game/Characters/Mannequins/Anims/Rifle/MF_Rifle_Idle_ADS")).Object;
 	JogPose = ConstructorHelpers::FObjectFinder<UAnimSequence>(TEXT("/Game/Characters/Mannequins/Anims/Rifle/Jog/MF_Rifle_Jog_Fwd")).Object;
+	Locomotion = ConstructorHelpers::FObjectFinder<UBlendSpace>(TEXT("/Game/Dawn/Animation/BS_DockMotion")).Object;
 
 	DefaultMappingContext = ConstructorHelpers::FObjectFinder<UInputMappingContext>(TEXT("/Game/Input/IMC_Default")).Object;
 	MoveAction = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Move")).Object;
@@ -87,7 +91,7 @@ AD2Character::AD2Character()
 	FireAction = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Fire")).Object;
 	ReloadAction = ConstructorHelpers::FObjectFinder<UInputAction>(TEXT("/Game/Input/IA_Reload")).Object;
 	PracticeMesh = ConstructorHelpers::FObjectFinder<UStaticMesh>(TEXT("/Engine/BasicShapes/Sphere")).Object;
-	PracticeBeacon = ConstructorHelpers::FObjectFinder<UStaticMesh>(TEXT("/Game/Shift/SM_Beacon")).Object;
+	PracticeBeacon = ConstructorHelpers::FObjectFinder<UStaticMesh>(TEXT("/Game/Dawn/Kit/SM_Beacon")).Object;
 	PracticeMaterial = ConstructorHelpers::FObjectFinder<UMaterialInterface>(TEXT("/Game/Dock/M_Hazard02")).Object;
 	PulseSound = ConstructorHelpers::FObjectFinder<USoundBase>(TEXT("/Game/Dock/Pulse")).Object;
 	ConfirmSound = ConstructorHelpers::FObjectFinder<USoundBase>(TEXT("/Game/Dock/Confirm")).Object;
@@ -97,7 +101,19 @@ AD2Character::AD2Character()
 void AD2Character::BeginPlay()
 {
 	Super::BeginPlay();
-	if (IdlePose) GetMesh()->PlayAnimation(IdlePose,true);
+	// Preserve the authored idle placement, then follow the animated wrist.
+	if (IdlePose)
+	{
+		GetMesh()->PlayAnimation(IdlePose,true);
+		GetMesh()->TickAnimation(0.f,false);
+		GetMesh()->RefreshBoneTransforms();
+		ThirdModel->AttachToComponent(GetMesh(), FAttachmentTransformRules::KeepWorldTransform, TEXT("hand_r"));
+	}
+	if (Locomotion)
+	{
+		GetMesh()->SetAnimInstanceClass(UD2Pose::StaticClass());
+		if (auto* Instance = GetMesh()->GetSingleNodeInstance()) Instance->SetAnimationAsset(Locomotion, true);
+	}
 	ApplyKit();
 }
 
@@ -201,7 +217,24 @@ void AD2Character::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	const double Now = GetWorld()->GetTimeSeconds();
 	const bool Moving = GetVelocity().Size2D() > 100;
-	if (bJogging != Moving && IdlePose && JogPose)
+	if (Locomotion)
+	{
+		// The blend space has concentric square rings at walk and jog speed.
+		// Use replicated velocity in the pawn's frame, including on simulated proxies.
+		const FVector Local = GetActorTransform().InverseTransformVectorNoScale(GetVelocity());
+		const double Speed = Local.Size2D();
+		const double Peak = FMath::Max(FMath::Abs(Local.X), FMath::Abs(Local.Y));
+		const double Radius = FMath::Min(Speed / FMath::Max(1.f, WalkSpeed), 1.);
+		const FVector Target = Peak > 3 ? FVector(Local.X, Local.Y, 0.) * (Radius / Peak) : FVector::ZeroVector;
+		Gait = FMath::VInterpTo(Gait, Target, DeltaSeconds, 14.f);
+		if (auto* Instance = GetMesh()->GetSingleNodeInstance())
+		{
+			Instance->SetBlendSpacePosition(Gait);
+			const float Rate = FMath::Clamp(float(Speed) / FMath::Max(1.f, WalkSpeed), 1.f, 1.5f);
+			Instance->SetPlayRate(GetCharacterMovement()->IsFalling() ? .18f : Rate);
+		}
+	}
+	else if (bJogging != Moving && IdlePose && JogPose)
 	{
 		bJogging = Moving;
 		GetMesh()->PlayAnimation(Moving ? JogPose.Get() : IdlePose.Get(),true);
